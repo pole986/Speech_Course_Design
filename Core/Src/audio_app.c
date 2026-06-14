@@ -24,6 +24,13 @@
 #define AUDIO_FX_DELAY_SAMPLES 1600U
 #define AUDIO_FX_PITCH_STEP_PERCENT 150U
 #define AUDIO_FX_PITCH_MOD_PERIOD   24U
+#define AUDIO_FX_SLOW_INPUT_SAMPLES      256U
+#define AUDIO_FX_SLOW_MIN_PITCH_LAG       40U
+#define AUDIO_FX_SLOW_MAX_PITCH_LAG      200U
+#define AUDIO_FX_SLOW_MATCH_SAMPLES       32U
+#define AUDIO_FX_SLOW_CROSSFADE_SAMPLES   32U
+#define AUDIO_FX_SLOW_SEARCH_STEP           8U
+#define AUDIO_FX_SLOW_REFINE_RADIUS         7U
 
 #define AUDIO_DMA_FRAMES_HALF  512U
 #define AUDIO_DMA_FRAMES_TOTAL (AUDIO_DMA_FRAMES_HALF * 2U)
@@ -105,6 +112,8 @@ static uint32_t s_fx_delay_index;
 static uint32_t s_fx_pitch_phase;
 static int16_t s_fx_delay_buffer[AUDIO_FX_DELAY_SAMPLES];
 static int16_t s_fx_filter_last;
+static uint16_t s_fx_slow_last_output;
+static uint8_t s_fx_slow_output_valid;
 static AudioDebugStats s_debug_stats;
 
 static uint16_t s_i2s_tx_buffer[AUDIO_DMA_WORDS];
@@ -145,6 +154,9 @@ static void apply_echo_effect(uint16_t *samples, uint16_t *output, uint32_t coun
 static void apply_mix_effect(uint16_t *samples, uint16_t *output, uint32_t count);
 static void apply_slow_effect(uint16_t *samples, uint16_t *output, uint32_t count);
 static void apply_filter_effect(uint16_t *samples, uint16_t *output, uint32_t count);
+static uint32_t slow_waveform_difference(const uint16_t *samples, uint32_t lag);
+static uint32_t find_slow_pitch_lag(const uint16_t *samples);
+static uint16_t slow_crossfade(uint16_t first, uint16_t second, uint32_t position);
 static uint16_t saturate_i16(int32_t sample);
 static void debug_reset_stats(void);
 static void debug_update_stats(const uint16_t *frame, uint16_t mono);
@@ -623,10 +635,14 @@ static uint8_t fill_playback_segment(uint32_t offset_words)
   memset(s_mono_buffer, 0, sizeof(s_mono_buffer));
   s_last_file_result = f_read(&s_audio_file,
                               s_mono_buffer,
-                              (s_fx_mode == AUDIO_FX_SLOW) ? (AUDIO_MONO_HALF_BYTES / 2U) : AUDIO_MONO_HALF_BYTES,
+                              (s_fx_mode == AUDIO_FX_SLOW) ?
+                                (AUDIO_FX_SLOW_INPUT_SAMPLES * sizeof(s_mono_buffer[0])) :
+                                AUDIO_MONO_HALF_BYTES,
                               &read_bytes);
   if ((s_last_file_result != FR_OK) ||
-      (read_bytes < ((s_fx_mode == AUDIO_FX_SLOW) ? (AUDIO_MONO_HALF_BYTES / 2U) : AUDIO_MONO_HALF_BYTES)))
+      (read_bytes < ((s_fx_mode == AUDIO_FX_SLOW) ?
+                       (AUDIO_FX_SLOW_INPUT_SAMPLES * sizeof(s_mono_buffer[0])) :
+                       AUDIO_MONO_HALF_BYTES)))
   {
     should_stop_after_segment = 1U;
   }
@@ -726,6 +742,8 @@ static void reset_effect_state(void)
   s_fx_delay_index = 0U;
   s_fx_pitch_phase = 0U;
   s_fx_filter_last = 0;
+  s_fx_slow_last_output = 0U;
+  s_fx_slow_output_valid = 0U;
   memset(s_fx_delay_buffer, 0, sizeof(s_fx_delay_buffer));
 }
 
@@ -835,11 +853,138 @@ static void apply_mix_effect(uint16_t *samples, uint16_t *output, uint32_t count
 static void apply_slow_effect(uint16_t *samples, uint16_t *output, uint32_t count)
 {
   uint32_t i;
+  uint32_t pitch_lag;
+  uint32_t overlap_start;
+  uint32_t periodic_start;
+  uint32_t source_index;
 
-  for (i = 0U; i < count; i++)
+  if ((count != AUDIO_DMA_FRAMES_HALF) ||
+      (AUDIO_FX_SLOW_INPUT_SAMPLES > count))
   {
-    output[i] = samples[i / 2U];
+    memcpy(output, samples, count * sizeof(output[0]));
+    return;
   }
+
+  memcpy(output,
+         samples,
+         AUDIO_FX_SLOW_INPUT_SAMPLES * sizeof(output[0]));
+
+  if (s_fx_slow_output_valid != 0U)
+  {
+    for (i = 0U; i < AUDIO_FX_SLOW_CROSSFADE_SAMPLES; i++)
+    {
+      output[i] = slow_crossfade(s_fx_slow_last_output, samples[i], i);
+    }
+  }
+
+  pitch_lag = find_slow_pitch_lag(samples);
+  overlap_start = AUDIO_FX_SLOW_INPUT_SAMPLES - AUDIO_FX_SLOW_CROSSFADE_SAMPLES;
+  periodic_start = overlap_start - pitch_lag;
+
+  for (i = 0U; i < AUDIO_FX_SLOW_CROSSFADE_SAMPLES; i++)
+  {
+    output[overlap_start + i] =
+      slow_crossfade(samples[overlap_start + i],
+                     samples[periodic_start + i],
+                     i);
+  }
+
+  source_index = AUDIO_FX_SLOW_INPUT_SAMPLES - pitch_lag;
+  for (i = AUDIO_FX_SLOW_INPUT_SAMPLES; i < count; i++)
+  {
+    output[i] = samples[source_index];
+    source_index++;
+    if (source_index >= AUDIO_FX_SLOW_INPUT_SAMPLES)
+    {
+      source_index -= pitch_lag;
+    }
+  }
+
+  s_fx_slow_last_output = output[count - 1U];
+  s_fx_slow_output_valid = 1U;
+}
+
+static uint32_t slow_waveform_difference(const uint16_t *samples, uint32_t lag)
+{
+  uint32_t i;
+  uint32_t difference = 0U;
+  uint32_t match_start =
+    AUDIO_FX_SLOW_INPUT_SAMPLES - AUDIO_FX_SLOW_MATCH_SAMPLES;
+
+  for (i = 0U; i < AUDIO_FX_SLOW_MATCH_SAMPLES; i++)
+  {
+    int32_t delta =
+      (int32_t)(int16_t)samples[match_start + i] -
+      (int32_t)(int16_t)samples[match_start + i - lag];
+
+    if (delta < 0)
+    {
+      delta = -delta;
+    }
+    difference += (uint32_t)delta;
+  }
+
+  return difference;
+}
+
+static uint32_t find_slow_pitch_lag(const uint16_t *samples)
+{
+  uint32_t lag;
+  uint32_t best_lag = AUDIO_FX_SLOW_MIN_PITCH_LAG;
+  uint32_t best_difference = 0xFFFFFFFFU;
+  uint32_t refine_start;
+  uint32_t refine_end;
+
+  for (lag = AUDIO_FX_SLOW_MIN_PITCH_LAG;
+       lag <= AUDIO_FX_SLOW_MAX_PITCH_LAG;
+       lag += AUDIO_FX_SLOW_SEARCH_STEP)
+  {
+    uint32_t difference = slow_waveform_difference(samples, lag);
+    if (difference < best_difference)
+    {
+      best_difference = difference;
+      best_lag = lag;
+    }
+  }
+
+  refine_start = (best_lag > AUDIO_FX_SLOW_REFINE_RADIUS) ?
+                   (best_lag - AUDIO_FX_SLOW_REFINE_RADIUS) :
+                   AUDIO_FX_SLOW_MIN_PITCH_LAG;
+  if (refine_start < AUDIO_FX_SLOW_MIN_PITCH_LAG)
+  {
+    refine_start = AUDIO_FX_SLOW_MIN_PITCH_LAG;
+  }
+
+  refine_end = best_lag + AUDIO_FX_SLOW_REFINE_RADIUS;
+  if (refine_end > AUDIO_FX_SLOW_MAX_PITCH_LAG)
+  {
+    refine_end = AUDIO_FX_SLOW_MAX_PITCH_LAG;
+  }
+
+  for (lag = refine_start; lag <= refine_end; lag++)
+  {
+    uint32_t difference = slow_waveform_difference(samples, lag);
+    if (difference < best_difference)
+    {
+      best_difference = difference;
+      best_lag = lag;
+    }
+  }
+
+  return best_lag;
+}
+
+static uint16_t slow_crossfade(uint16_t first, uint16_t second, uint32_t position)
+{
+  int32_t first_sample = (int32_t)(int16_t)first;
+  int32_t second_sample = (int32_t)(int16_t)second;
+  int32_t first_weight = (int32_t)(AUDIO_FX_SLOW_CROSSFADE_SAMPLES - position);
+  int32_t second_weight = (int32_t)position;
+  int32_t mixed =
+    ((first_sample * first_weight) + (second_sample * second_weight)) /
+    (int32_t)AUDIO_FX_SLOW_CROSSFADE_SAMPLES;
+
+  return saturate_i16(mixed);
 }
 
 static void apply_filter_effect(uint16_t *samples, uint16_t *output, uint32_t count)

@@ -849,10 +849,10 @@ interwork --depend=audio_record_play\startup_stm32f407xx.d -oaudio_record_play\
 ARM Macro Assembler    Page 14 
 
 
-startup_stm32f407xx.o -I.\RTE\_Audio_Record_Play -IE:\keil\Arm\Packs\ARM\CMSIS\
-6.1.0\CMSIS\Core\Include --predefine="__UVISION_VERSION SETA 541" --predefine="
-STM32F407xx SETA 1" --predefine="_RTE_ SETA 1" --list=startup_stm32f407xx.lst s
-tartup_stm32f407xx.s
+startup_stm32f407xx.o -I.\RTE\_Audio_Record_Play -IC:\Users\19009\AppData\Local
+\Arm\Packs\ARM\CMSIS\6.1.0\CMSIS\Core\Include --predefine="__UVISION_VERSION SE
+TA 542" --predefine="STM32F407xx SETA 1" --predefine="_RTE_ SETA 1" --list=star
+tup_stm32f407xx.lst startup_stm32f407xx.s
 
 
 

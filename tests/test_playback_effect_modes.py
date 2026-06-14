@@ -96,6 +96,62 @@ class PlaybackEffectModeTests(unittest.TestCase):
             re.compile(r"\(int32_t\)sample\s*/\s*2\)\s*\+\s*\(\(int32_t\)mix_sample\s*/\s*2"),
         )
 
+    def test_slow_effect_uses_voice_period_matching_instead_of_sample_repetition(self):
+        source = (ROOT / "Core" / "Src" / "audio_app.c").read_text(encoding="utf-8")
+
+        for text in (
+            "AUDIO_FX_SLOW_INPUT_SAMPLES",
+            "AUDIO_FX_SLOW_MIN_PITCH_LAG",
+            "AUDIO_FX_SLOW_MAX_PITCH_LAG",
+            "AUDIO_FX_SLOW_MATCH_SAMPLES",
+            "AUDIO_FX_SLOW_CROSSFADE_SAMPLES",
+            "find_slow_pitch_lag",
+            "slow_waveform_difference",
+            "s_fx_slow_last_output",
+            "s_fx_slow_output_valid",
+        ):
+            self.assertIn(text, source)
+
+        self.assertRegex(
+            source,
+            re.compile(
+                r"fill_playback_segment.*AUDIO_FX_SLOW_INPUT_SAMPLES\s*\*\s*sizeof\(s_mono_buffer\[0\]\)",
+                re.S,
+            ),
+        )
+        self.assertRegex(
+            source,
+            re.compile(r"reset_effect_state.*s_fx_slow_output_valid\s*=\s*0U", re.S),
+        )
+        self.assertNotIn("output[i] = samples[i / 2U]", source)
+
+    def test_slow_effect_smooths_real_block_boundary_and_limits_search_work(self):
+        source = (ROOT / "Core" / "Src" / "audio_app.c").read_text(encoding="utf-8")
+
+        self.assertIn("#define AUDIO_FX_SLOW_SEARCH_STEP", source)
+        self.assertIn("#define AUDIO_FX_SLOW_REFINE_RADIUS", source)
+        self.assertRegex(
+            source,
+            re.compile(
+                r"for\s*\(lag\s*=\s*AUDIO_FX_SLOW_MIN_PITCH_LAG;.*"
+                r"lag\s*\+=\s*AUDIO_FX_SLOW_SEARCH_STEP",
+                re.S,
+            ),
+        )
+        self.assertRegex(
+            source,
+            re.compile(
+                r"output\[i\]\s*=\s*slow_crossfade\("
+                r"s_fx_slow_last_output,\s*samples\[i\],\s*i",
+                re.S,
+            ),
+        )
+        self.assertRegex(
+            source,
+            re.compile(r"s_fx_slow_last_output\s*=\s*output\[count\s*-\s*1U\]"),
+        )
+        self.assertNotIn("s_fx_slow_previous[", source)
+
 
 if __name__ == "__main__":
     unittest.main()

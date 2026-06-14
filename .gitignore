@@ -1,0 +1,41 @@
+﻿# Keil / MDK build outputs
+MDK-ARM/Objects/
+MDK-ARM/Listings/
+MDK-ARM/*.uvguix.*
+MDK-ARM/*.scvd
+MDK-ARM/*.dep
+MDK-ARM/*.bak
+
+# Common build outputs
+Debug/
+Release/
+build/
+out/
+*.o
+*.d
+*.elf
+*.axf
+*.hex
+*.bin
+*.map
+*.lst
+*.crf
+*.htm
+*.lnp
+
+# Logs and runtime files
+*.log
+JLinkLog.txt
+debug.txt
+
+# Runtime audio files
+record.wav
+mix.wav
+
+# Windows temporary files
+Thumbs.db
+Desktop.ini
+
+# Editor files
+.vscode/
+.idea/

@@ -1,6 +1,6 @@
 audio_record_play\wav.o: ../Core/Src/wav.c
 audio_record_play\wav.o: ../Core/Inc/wav.h
-audio_record_play\wav.o: E:\keil\Keil_v5\ARM\ARMCC\Bin\..\include\stdint.h
+audio_record_play\wav.o: C:\Users\19009\AppData\Local\Keil_v5\ARM\ARMCC\Bin\..\include\stdint.h
 audio_record_play\wav.o: ../Middlewares/Third_Party/FatFs/src/ff.h
 audio_record_play\wav.o: ../Middlewares/Third_Party/FatFs/src/integer.h
 audio_record_play\wav.o: ../FATFS/Target/ffconf.h
@@ -19,7 +19,7 @@ audio_record_play\wav.o: ../Drivers/CMSIS/Include/mpu_armv7.h
 audio_record_play\wav.o: ../Drivers/CMSIS/Device/ST/STM32F4xx/Include/system_stm32f4xx.h
 audio_record_play\wav.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal.h
 audio_record_play\wav.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy/stm32_hal_legacy.h
-audio_record_play\wav.o: E:\keil\Keil_v5\ARM\ARMCC\Bin\..\include\stddef.h
+audio_record_play\wav.o: C:\Users\19009\AppData\Local\Keil_v5\ARM\ARMCC\Bin\..\include\stddef.h
 audio_record_play\wav.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_rcc_ex.h
 audio_record_play\wav.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_gpio.h
 audio_record_play\wav.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_gpio_ex.h
@@ -39,5 +39,5 @@ audio_record_play\wav.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_pwr_e
 audio_record_play\wav.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_sd.h
 audio_record_play\wav.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_ll_sdmmc.h
 audio_record_play\wav.o: ../FATFS/Target/bsp_driver_sd.h
-audio_record_play\wav.o: E:\keil\Keil_v5\ARM\ARMCC\Bin\..\include\stdlib.h
-audio_record_play\wav.o: E:\keil\Keil_v5\ARM\ARMCC\Bin\..\include\string.h
+audio_record_play\wav.o: C:\Users\19009\AppData\Local\Keil_v5\ARM\ARMCC\Bin\..\include\stdlib.h
+audio_record_play\wav.o: C:\Users\19009\AppData\Local\Keil_v5\ARM\ARMCC\Bin\..\include\string.h
